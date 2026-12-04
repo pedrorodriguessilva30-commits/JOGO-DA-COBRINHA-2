@@ -166,6 +166,7 @@
         let gameInterval = null;
         let gameRunning = false;
         let gameSpeed = 110; // milissegundos por frame
+        let changingDirection = false; // Bloqueio de duplo input por frame
 
         // Sistemas de Partículas e Efeitos Visuais
         let particles = [];
@@ -183,7 +184,7 @@
                 const speed = Math.random() * 3 + 1;
                 this.vx = Math.cos(angle) * speed;
                 this.vy = Math.sin(angle) * speed;
-                this.life = 1.0; // 1 to 0
+                this.life = 1.0; 
                 this.decay = Math.random() * 0.03 + 0.02;
                 this.size = Math.random() * 3 + 2;
             }
@@ -231,6 +232,7 @@
             speedIndicator.textContent = "Velocidade: 1x";
             spawnFood();
             particles = [];
+            changingDirection = false;
         }
 
         // Posicionar Comida aleatoriamente fora da cobra
@@ -247,10 +249,9 @@
                     }
                 }
             }
-            // Tipo especial aleatório raro (Dourado/Pink)
             const rand = Math.random();
             if (rand < 0.15) {
-                food.type = 'super'; // Pontuação maior
+                food.type = 'super';
             } else {
                 food.type = 'normal';
             }
@@ -270,7 +271,6 @@
             gameRunning = false;
             clearInterval(gameInterval);
 
-            // Atualizar recorde
             if (score > highScore) {
                 highScore = score;
                 localStorage.setItem('cyber_snake_highscore', highScore);
@@ -305,14 +305,14 @@
 
         // Ciclo Principal do Jogo
         function gameLoop() {
-            // Atualizar direção confirmada
+            // Atualizar direção confirmada com base no input seguro
             dx = nextDx;
             dy = nextDy;
+            changingDirection = false;
 
-            // Calcular nova cabeça
             const head = { x: snake[0].x + dx, y: snake[0].y + dy };
 
-            // Verificações de colisão (paredes ou corpo)
+            // Verificações de colisão
             if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
                 createExplosion(snake[0].x, snake[0].y, '#ff007f');
                 gameOver();
@@ -327,10 +327,8 @@
                 }
             }
 
-            // Inserir nova cabeça
             snake.unshift(head);
 
-            // Verificar se comeu a comida
             if (head.x === food.x && head.y === food.y) {
                 let pts = food.type === 'super' ? 250 : 100;
                 score += pts;
@@ -341,7 +339,6 @@
 
                 spawnFood();
 
-                // Aumentar velocidade ligeiramente a cada 500 pontos
                 if (score % 500 === 0 && gameSpeed > 60) {
                     gameSpeed -= 8;
                     clearInterval(gameInterval);
@@ -350,20 +347,17 @@
                     speedIndicator.textContent = `Velocidade: ${speedMultiplier}x`;
                 }
             } else {
-                // Remover cauda se não comeu
                 snake.pop();
             }
 
             render();
         }
 
-        // Renderização Gráfica Avançada com Canvas (Neon & Glow)
+        // Renderização Gráfica Avançada com Canvas
         function render() {
-            // Limpar tela com leve efeito de rastro futurista
             ctx.fillStyle = 'rgba(10, 10, 22, 0.35)';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // Desenhar Grade de Fundo Suave
             ctx.strokeStyle = 'rgba(27, 27, 58, 0.3)';
             ctx.lineWidth = 0.5;
             for (let i = 0; i <= TILE_COUNT; i++) {
@@ -378,7 +372,6 @@
                 ctx.stroke();
             }
 
-            // Atualizar e desenhar partículas
             for (let i = particles.length - 1; i >= 0; i--) {
                 particles[i].update();
                 particles[i].draw(ctx);
@@ -387,7 +380,6 @@
                 }
             }
 
-            // Desenhar Comida com Animação Pulsante
             foodPulseAngle += 0.15;
             const pulseScale = Math.sin(foodPulseAngle) * 3;
             const foodColor = food.type === 'super' ? '#f3e600' : '#ff007f';
@@ -403,7 +395,6 @@
             ctx.fill();
             ctx.restore();
 
-            // Desenhar a Cobra com Efeito Neon Gradiente
             snake.forEach((part, index) => {
                 const px = part.x * GRID_SIZE + 2;
                 const py = part.y * GRID_SIZE + 2;
@@ -411,12 +402,10 @@
 
                 ctx.save();
                 if (index === 0) {
-                    // Cabeça da cobra (Brilho verde neon intenso)
                     ctx.shadowBlur = 15;
                     ctx.shadowColor = '#00ffcc';
                     ctx.fillStyle = '#00ffcc';
                 } else {
-                    // Corpo com gradiente de intensidade
                     const alpha = Math.max(0.4, 1 - index / snake.length);
                     ctx.globalAlpha = alpha;
                     ctx.shadowBlur = 8;
@@ -424,7 +413,6 @@
                     ctx.fillStyle = '#00f0ff';
                 }
 
-                // Cantos arredondados para um visual moderno/suave
                 if (ctx.roundRect) {
                     ctx.beginPath();
                     ctx.roundRect(px, py, pSize, pSize, 6);
@@ -436,7 +424,18 @@
             });
         }
 
-        // Ouvintes de Eventos de Teclado
+        // Função auxiliar segura para alterar a direção (evita bugs de input duplo)
+        function changeDirection(newDx, newDy) {
+            if (changingDirection) return;
+            if (newDx === -dx && newDx !== 0) return;
+            if (newDy === -dy && newDy !== 0) return;
+
+            nextDx = newDx;
+            nextDy = newDy;
+            changingDirection = true;
+        }
+
+        // Teclado
         window.addEventListener('keydown', e => {
             if (!gameRunning) return;
 
@@ -444,36 +443,45 @@
                 case 'ArrowUp':
                 case 'w':
                 case 'W':
-                    if (dy === 0) { nextDx = 0; nextDy = -1; e.preventDefault(); }
+                    if (dy === 0) { changeDirection(0, -1); e.preventDefault(); }
                     break;
                 case 'ArrowDown':
                 case 's':
                 case 'S':
-                    if (dy === 0) { nextDx = 0; nextDy = 1; e.preventDefault(); }
+                    if (dy === 0) { changeDirection(0, 1); e.preventDefault(); }
                     break;
                 case 'ArrowLeft':
                 case 'a':
                 case 'A':
-                    if (dx === 0) { nextDx = -1; nextDy = 0; e.preventDefault(); }
+                    if (dx === 0) { changeDirection(-1, 0); e.preventDefault(); }
                     break;
                 case 'ArrowRight':
                 case 'd':
                 case 'D':
-                    if (dx === 0) { nextDx = 1; nextDy = 0; e.preventDefault(); }
+                    if (dx === 0) { changeDirection(1, 0); e.preventDefault(); }
                     break;
             }
         });
 
-        // Controles Touch / Botões na Tela
-        document.getElementById('btnUp').addEventListener('click', () => { if (dy === 0 && gameRunning) { nextDx = 0; nextDy = -1; } });
-        document.getElementById('btnDown').addEventListener('click', () => { if (dy === 0 && gameRunning) { nextDx = 0; nextDy = 1; } });
-        document.getElementById('btnLeft').addEventListener('click', () => { if (dx === 0 && gameRunning) { nextDx = -1; nextDy = 0; } });
-        document.getElementById('btnRight').addEventListener('click', () => { if (dx === 0 && gameRunning) { nextDx = 1; nextDy = 0; } });
+        // Controles Touch / Botões na Tela (com suporte a touchstart para melhor resposta em telemóveis)
+        function handleTouchControl(newDx, newDy) {
+            if (!gameRunning) return;
+            changeDirection(newDx, newDy);
+        }
 
-        // Evento do Botão Iniciar
+        document.getElementById('btnUp').addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchControl(0, -1); });
+        document.getElementById('btnDown').addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchControl(0, 1); });
+        document.getElementById('btnLeft').addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchControl(-1, 0); });
+        document.getElementById('btnRight').addEventListener('touchstart', (e) => { e.preventDefault(); handleTouchControl(1, 0); });
+
+        // Fallback para cliques normais de rato
+        document.getElementById('btnUp').addEventListener('click', () => handleTouchControl(0, -1));
+        document.getElementById('btnDown').addEventListener('click', () => handleTouchControl(0, 1));
+        document.getElementById('btnLeft').addEventListener('click', () => handleTouchControl(-1, 0));
+        document.getElementById('btnRight').addEventListener('click', () => handleTouchControl(1, 0));
+
         startButton.addEventListener('click', startGame);
 
-        // Renderização inicial estática para pano de fundo bonito antes de começar
         resetGame();
         render();
     </script>
